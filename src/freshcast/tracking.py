@@ -1,4 +1,4 @@
-"""Experiment tracking with MLflow (local file store under ./mlruns; `mlflow ui` to browse).
+"""Experiment tracking with MLflow (SQLite store mlflow.db; `mlflow ui --backend-store-uri sqlite:///mlflow.db`).
 
 Every pipeline / backtest / benchmark run logs its parameters, a flattened view of its metrics and
 its report files, so results are comparable across code versions.
@@ -34,7 +34,14 @@ def log_run(name: str, params: dict[str, Any], metrics: dict, artifacts: list[st
         import mlflow
     except ImportError:  # tracking is optional
         return
-    mlflow.set_tracking_uri(f"file:{Path('mlruns').resolve()}")
+    try:
+        _log(mlflow, name, params, metrics, artifacts)
+    except Exception as e:  # tracking must never break the nightly run
+        print(f"[tracking] mlflow logging failed: {e!r}", flush=True)
+
+
+def _log(mlflow, name, params, metrics, artifacts) -> None:
+    mlflow.set_tracking_uri(f"sqlite:///{Path('mlflow.db').resolve()}")
     mlflow.set_experiment("freshcast")
     with mlflow.start_run(run_name=name):
         mlflow.set_tag("git_sha", git_sha())

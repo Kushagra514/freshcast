@@ -7,7 +7,6 @@ raw_panel -> nightly_plan (recovery, models, calibration, orders, simulation, ar
 weekly_backtest (rolling 5-week evaluation) runs on its own weekly schedule.
 """
 
-
 import json
 from pathlib import Path
 

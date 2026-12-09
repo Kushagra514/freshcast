@@ -43,8 +43,14 @@ def drift_report(
     cur_days: slice,
     forecast: np.ndarray | None = None,
     bias_threshold: float = 0.10,
+    truth: np.ndarray | None = None,
 ) -> dict:
-    """forecast: [S, len(cur_days)] point forecast for the current week (for bias by segment)."""
+    """forecast: [S, len(cur_days)] point forecast for the current week (for bias by segment).
+
+    truth: [S, len(cur_days)] recovered demand. If given, bias is measured on all days against it.
+    Otherwise it is measured on fully-stocked days only, which over-states bias: a day stays
+    fully stocked more often when demand was low, so those days are a biased sample.
+    """
     sales = panel.daily_sales
     stockout = panel.stock[:, :, OPEN_HOURS].mean(axis=2)
     inputs = {
@@ -67,8 +73,11 @@ def drift_report(
     }
 
     if forecast is not None:
-        actual = sales[:, cur_days]
-        clean = panel.stock[:, cur_days, OPEN_HOURS].sum(axis=2) == 0
+        if truth is not None:
+            actual, clean = truth, np.ones_like(truth, dtype=bool)
+        else:
+            actual = sales[:, cur_days]
+            clean = panel.stock[:, cur_days, OPEN_HOURS].sum(axis=2) == 0
         seg = {}
         for col in ("city_id", "first_category_id"):
             ids = panel.ids[col].to_numpy()
@@ -87,5 +96,6 @@ def drift_report(
                     direction = "under" if r["bias"] < 0 else "over"
                     out["alerts"].append(f"{direction}-forecast in {col}={r['seg']}: bias {r['bias']:+.1%}")
         out["bias_by_segment"] = seg
-        out["overall_bias_clean_days"] = float((forecast[clean].sum() - actual[clean].sum()) / actual[clean].sum())
+        out["bias_basis"] = "recovered_all_days" if truth is not None else "clean_days"
+        out["overall_bias"] = float((forecast[clean].sum() - actual[clean].sum()) / actual[clean].sum())
     return out

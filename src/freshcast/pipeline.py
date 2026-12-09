@@ -309,7 +309,9 @@ def main(rounds: int = 450) -> dict:
     # monitoring report for the eval week (reference = the 4 weeks before it)
     from freshcast.monitoring import drift_report
 
-    drift = drift_report(panel, slice(td.start - 28, td.start), td, forecast=test["rec"]["pred"])
+    drift = drift_report(
+        panel, slice(td.start - 28, td.start), td, forecast=test["rec"]["pred"], truth=test["recovered"][:, td]
+    )
     (OUT / "drift.json").write_text(json.dumps(drift, indent=2, default=float))
     results["monitoring_alerts"] = drift["alerts"]
 

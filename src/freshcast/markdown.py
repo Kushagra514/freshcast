@@ -1,6 +1,7 @@
 """Phase 4b: markdown (discount) suggestions for stock that expires tomorrow.
 
-1. Elasticity. log demand = series effect + day-of-week effect + beta_c * log(price ratio) + noise,
+1. Elasticity. log demand = series effect + day-of-week effect + beta_c * log(price ratio)
+   + promotion and holiday effects + noise,
    estimated per top-level category on recovered demand by within-series demeaning (a fixed-effects
    regression). The dataset's `discount` column is the realised price ratio (1 = full price), so
    beta < 0 means discounts lift sales. Caveat: discounts are not randomised (they may be run
@@ -30,22 +31,26 @@ def estimate_elasticity(panel: Panel, demand: np.ndarray, fit_days: int, min_obs
     """Per first_category_id elasticity beta (clipped to [-4, 0]). demand: recovered [S, D]."""
     y = np.log(demand[:, :fit_days] + 0.05)
     x = np.log(np.clip(panel.cov["discount"][:, :fit_days], 0.2, 1.5))
+    # controls: promotions and holidays coincide with discounts; leaving them out would credit
+    # the promotion's lift to the price cut (omitted-variable bias)
+    ctrl = [panel.cov[c][:, :fit_days].astype(np.float64) for c in ("activity_flag", "holiday_flag")]
     dow = (np.arange(fit_days) + panel.dates[0].astype("datetime64[D]").astype(int) + 3) % 7
-    # remove day-of-week means (global), then series means (fixed effects)
-    for k in range(7):
+    for k in range(7):  # remove global day-of-week means
         y[:, dow == k] -= y[:, dow == k].mean()
-    y -= y.mean(axis=1, keepdims=True)
-    x = x - x.mean(axis=1, keepdims=True)
+
+    def within(a):  # series fixed effects
+        return a - a.mean(axis=1, keepdims=True)
+
+    y, x, ctrl = within(y), within(x), [within(c) for c in ctrl]
     cats = panel.ids["first_category_id"].to_numpy()
     out = {}
     for c in np.unique(cats):
         m = cats == c
-        xx, yy = x[m].ravel(), y[m].ravel()
-        keep = np.abs(xx) > 1e-6
-        if keep.sum() < min_obs:
+        X = np.column_stack([x[m].ravel()] + [z[m].ravel() for z in ctrl])
+        if (np.abs(X[:, 0]) > 1e-6).sum() < min_obs:
             out[int(c)] = 0.0
             continue
-        beta = float((xx[keep] * yy[keep]).sum() / (xx[keep] ** 2).sum())
+        beta = np.linalg.lstsq(X, y[m].ravel(), rcond=None)[0][0]
         out[int(c)] = float(np.clip(beta, -4.0, 0.0))
     return out
 

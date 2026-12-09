@@ -23,6 +23,10 @@ from freshcast.simulate import Economics, simulate
 UNIT_COSTS = [0.5, 0.6, 0.7, 0.8]
 GOODWILL = [0.0, 0.3, 0.6]
 SHELF_LIFE = [1, 2, 3]
+# Low-margin scenarios have critical ratios as low as 0.2, below the pipeline's default grids,
+# so the sweep searches wider grids (otherwise no policy could order lean enough).
+GRID_ALPHAS = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, *ALPHAS]
+GRID_MULTS = [0.3, 0.4, 0.5, 0.6, 0.7, *HEURISTIC_MULTS]
 
 
 def best(fn, grid, truth, econ):
@@ -47,9 +51,9 @@ def main() -> dict:
     rows = []
     for c, g, life in itertools.product(UNIT_COSTS, GOODWILL, SHELF_LIFE):
         econ = Economics(unit_cost=c, goodwill=g, shelf_life=life)
-        k = best(heur("val"), HEURISTIC_MULTS, val_truth, econ)
-        ar = best(pol("val", "raw"), ALPHAS, val_truth, econ)
-        ac = best(pol("val", "rec"), ALPHAS, val_truth, econ)
+        k = best(heur("val"), GRID_MULTS, val_truth, econ)
+        ar = best(pol("val", "raw"), GRID_ALPHAS, val_truth, econ)
+        ac = best(pol("val", "rec"), GRID_ALPHAS, val_truth, econ)
         res = {}
         for truth_name, truth in (("recovered", test_truth), ("raw_sales", test_raw)):
             h = simulate(truth, heur("test")(k), econ)

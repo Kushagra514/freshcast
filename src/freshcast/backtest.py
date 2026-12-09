@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import pickle
 import time
 from pathlib import Path
 
@@ -93,7 +94,15 @@ def main(fast: bool = False, rounds: int = 450, nhits_steps: int = 600) -> dict:
     truth_all = recover(panel, panel.n_train_days)[1]
 
     store: dict[int, dict] = {}
+    ckpt_dir = ART / "backtest_weeks"
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
     for F in weeks:
+        ckpt = ckpt_dir / f"week_{F}.pkl"
+        if ckpt.exists():  # resume after a crash / restart
+            with open(ckpt, "rb") as f:
+                store[F] = pickle.load(f)
+            log(f"week {F}: loaded checkpoint")
+            continue
         log(f"week starting day {F}: fitting on days < {F}")
         st = stage(panel, F, rounds, first_origin=first_origin_for(F))
         preds = {"lgbm_raw": st["raw"]["pred"], "lgbm_rec": st["rec"]["pred"]}
@@ -110,6 +119,8 @@ def main(fast: bool = False, rounds: int = 450, nhits_steps: int = 600) -> dict:
             "rm7_raw": st["rec"]["rm7_raw"],
             "recovered": st["recovered"],
         }
+        with open(ckpt, "wb") as f:
+            pickle.dump(store[F], f, protocol=pickle.HIGHEST_PROTOCOL)
         log(f"  week {F} done ({(time.time() - t_start) / 60:.0f} min elapsed)")
 
     results: dict = {"weeks": {}}

@@ -11,3 +11,10 @@ phase23_run.log
 mlruns/
 *.log
 full_run.log
+mlflow.db
+mlartifacts/
+bt_run.log
+rest_run.log
+sens_run.log
+data/artifacts/
+resume_rest.sh
