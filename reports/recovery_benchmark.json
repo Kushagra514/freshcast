@@ -1,0 +1,71 @@
+{
+  "observed": {
+    "wape_hidden": 1.0,
+    "bias_hidden": -1.0,
+    "wape_day": 0.40939760208129883,
+    "bias_hidden_short_gap": -1.0,
+    "wape_hidden_short_gap": 1.0,
+    "bias_hidden_long_gap": -1.0,
+    "wape_hidden_long_gap": 1.0
+  },
+  "hour_mean": {
+    "wape_hidden": 0.4991016983985901,
+    "bias_hidden": 0.11881452798843384,
+    "wape_day": 0.20433104038238525,
+    "bias_hidden_short_gap": 0.09278243780136108,
+    "wape_hidden_short_gap": 0.8981310129165649,
+    "bias_hidden_long_gap": 0.12031157314777374,
+    "wape_hidden_long_gap": 0.4761549234390259
+  },
+  "profile_scale": {
+    "wape_hidden": 0.438259482383728,
+    "bias_hidden": -0.018473656848073006,
+    "wape_day": 0.17942236363887787,
+    "bias_hidden_short_gap": -0.03963266313076019,
+    "wape_hidden_short_gap": 0.8450019955635071,
+    "bias_hidden_long_gap": -0.017256874591112137,
+    "wape_hidden_long_gap": 0.414869099855423
+  },
+  "lgbm_imputer": {
+    "wape_hidden": 0.4104238748550415,
+    "bias_hidden": -0.004247669596225023,
+    "wape_day": 0.16802653670310974,
+    "bias_hidden_short_gap": -0.0037430073134601116,
+    "wape_hidden_short_gap": 0.8342326283454895,
+    "bias_hidden_long_gap": -0.0042766910046339035,
+    "wape_hidden_long_gap": 0.38605207204818726
+  },
+  "mlp_imputer": {
+    "wape_hidden": 0.43105006217956543,
+    "bias_hidden": -0.0024564906489104033,
+    "wape_day": 0.17647084593772888,
+    "bias_hidden_short_gap": 0.012007460929453373,
+    "wape_hidden_short_gap": 0.8660219311714172,
+    "bias_hidden_long_gap": -0.003288266947492957,
+    "wape_hidden_long_gap": 0.40603628754615784
+  },
+  "ensemble_lgbm_mlp": {
+    "wape_hidden": 0.41745537519454956,
+    "bias_hidden": -0.0033520793076604605,
+    "wape_day": 0.1709052324295044,
+    "bias_hidden_short_gap": 0.004132227972149849,
+    "wape_hidden_short_gap": 0.8466569781303406,
+    "bias_hidden_long_gap": -0.003782478626817465,
+    "wape_hidden_long_gap": 0.39277347922325134
+  },
+  "_meta": {
+    "eval_days": 200000,
+    "fit_days": 83,
+    "mlp_loss_history": [
+      0.030361999250501395,
+      0.0054140451879799364,
+      0.005268889190852642,
+      0.005216827611029148,
+      0.005235508468151092,
+      0.0051974348805844785,
+      0.0051838531917333605,
+      0.005161104151159525
+    ],
+    "seconds": 132.75656628608704
+  }
+}

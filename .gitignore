@@ -7,3 +7,6 @@ data/raw/
 data/processed/
 data/outputs/
 reports_run.log
+phase23_run.log
+mlruns/
+*.log

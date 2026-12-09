@@ -72,8 +72,7 @@ def step(inv: np.ndarray, q: np.ndarray, demand: np.ndarray) -> tuple[np.ndarray
     return inv, flows
 
 
-def simulate(demand: np.ndarray, order_up_to: np.ndarray, econ: Economics = Economics(),
-             order_fn=None) -> SimResult:
+def simulate(demand: np.ndarray, order_up_to: np.ndarray, econ: Economics = Economics(), order_fn=None) -> SimResult:
     """demand, order_up_to: [S, T]. Returns totals over all series and days.
 
     By default each day's order tops the SKU up to ``order_up_to``. ``order_fn(t, inv)`` can

@@ -8,13 +8,16 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "chronos-forecasting>=3.0.0",
     "lightgbm>=4.7.0",
     "matplotlib>=3.11.2",
+    "neuralforecast>=3.4.0",
     "numpy>=2.5.5",
     "pandas>=3.1.2",
     "polars>=2.2.0",
     "pyarrow>=26.0.1",
     "scikit-learn>=1.9.1",
+    "torch>=2.15.0",
 ]
 
 [build-system]
@@ -36,3 +39,11 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]

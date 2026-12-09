@@ -109,3 +109,50 @@ def test_simulate_order_fn_matches_default():
     a = simulate(d, up, Economics(shelf_life=2))
     b = simulate(d, None, Economics(shelf_life=2), order_fn=lambda t, inv: np.maximum(up[:, t] - inv.sum(1), 0))
     assert a.profit == pytest.approx(b.profit)
+
+
+def test_mint_wls_matches_dense_solution_and_is_coherent():
+    from freshcast.reconcile import Hierarchy, mint_wls
+
+    rng = np.random.default_rng(0)
+    city = np.array([0, 0, 0, 1, 1, 1])
+    store = np.array([0, 0, 1, 2, 2, 3])
+    h = Hierarchy.from_ids(city, store)
+    yb = rng.random((6, 2)) * 10
+    yl = {k: v + rng.normal(0, 1, v.shape) for k, v in h.aggregate(rng.random((6, 2)) * 10).items()}
+    vb = rng.uniform(0.5, 2, 6)
+    vl = {k: rng.uniform(0.5, 2, A.shape[0]) for k, A in h.levels.items()}
+    got = mint_wls(h, yb, yl, vb, vl, tol=1e-12)
+
+    # dense reference
+    Sm = np.vstack([np.eye(6)] + [h.levels[k].toarray() for k in ("total", "city", "store")])
+    W_inv = np.diag(1 / np.concatenate([vb, vl["total"], vl["city"], vl["store"]]))
+    yhat = np.vstack([yb, yl["total"], yl["city"], yl["store"]])
+    ref = np.linalg.solve(Sm.T @ W_inv @ Sm, Sm.T @ W_inv @ yhat)
+    np.testing.assert_allclose(got, ref, atol=1e-6)
+
+
+def test_mint_returns_bottom_when_aggregates_are_coherent_and_equal():
+    from freshcast.reconcile import Hierarchy, mint_wls
+
+    city = np.array([0, 0, 1])
+    store = np.array([0, 1, 2])
+    h = Hierarchy.from_ids(city, store)
+    yb = np.array([[1.0], [2.0], [3.0]])
+    got = mint_wls(h, yb, h.aggregate(yb), np.ones(3), {k: np.ones(A.shape[0]) for k, A in h.levels.items()})
+    np.testing.assert_allclose(got, yb, atol=1e-8)
+
+
+def test_diff_simulator_matches_exact_simulator_when_sharp():
+    import torch
+
+    from freshcast.dfl import diff_simulate
+
+    rng = np.random.default_rng(3)
+    d = rng.gamma(2, 2, (50, 7))
+    up = d.mean(1, keepdims=True) * rng.uniform(0.5, 2, (50, 7))
+    econ = Economics(shelf_life=2)
+    exact = sum(simulate(d[i : i + 1], up[i : i + 1], econ).profit for i in range(50))
+    k = torch.full((50, 1), 1e4, dtype=torch.float64)
+    smooth = diff_simulate(torch.tensor(up), torch.tensor(d), econ, k).sum().item()
+    assert smooth == pytest.approx(exact, rel=1e-3)

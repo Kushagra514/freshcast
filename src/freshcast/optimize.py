@@ -48,8 +48,9 @@ class StoreSolution:
     status: str
 
 
-def solve_store(pb: StoreProblem, econ: Economics, salvage_frac: float | None = None,
-                time_limit: float = 5.0) -> StoreSolution:
+def solve_store(
+    pb: StoreProblem, econ: Economics, salvage_frac: float | None = None, time_limit: float = 5.0
+) -> StoreSolution:
     M, K = pb.scenarios.shape
     p, c, g = econ.price, econ.unit_cost, econ.goodwill
     if salvage_frac is None:  # unsold units can be sold tomorrow if shelf life allows
@@ -88,8 +89,13 @@ def solve_store(pb: StoreProblem, econ: Economics, salvage_frac: float | None = 
 
     ub = np.concatenate([np.full(K, np.inf), pb.scenarios.ravel(), np.full(M * K, np.inf)])
     integrality = np.concatenate([np.ones(K), np.zeros(2 * M * K)])
-    res = milp(cost, constraints=cons, bounds=Bounds(np.zeros(nv), ub), integrality=integrality,
-               options={"time_limit": time_limit, "mip_rel_gap": 1e-3})
+    res = milp(
+        cost,
+        constraints=cons,
+        bounds=Bounds(np.zeros(nv), ub),
+        integrality=integrality,
+        options={"time_limit": time_limit, "mip_rel_gap": 1e-3},
+    )
     if res.x is None:
         return StoreSolution(np.zeros(K), float("nan"), res.message)
     n = np.round(res.x[:K])
