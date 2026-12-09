@@ -12,6 +12,7 @@ import time
 
 import numpy as np
 import pandas as pd
+import torch
 
 from freshcast.data import Panel
 
@@ -65,7 +66,7 @@ def nhits_forecast(
         enable_progress_bar=False,
         enable_model_summary=False,
         logger=False,
-        accelerator="cpu",
+        accelerator="gpu" if torch.cuda.is_available() else "cpu",
     )
     nf = NeuralForecast(models=[model], freq="D")
     nf.fit(_long(panel, target, slice(0, origin + 1)))
