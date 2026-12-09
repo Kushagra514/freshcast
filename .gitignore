@@ -10,3 +10,4 @@ reports_run.log
 phase23_run.log
 mlruns/
 *.log
+full_run.log

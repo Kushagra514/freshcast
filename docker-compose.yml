@@ -1,0 +1,11 @@
+services:
+  api:
+    build: .
+    volumes: ["./data:/app/data", "./reports:/app/reports"]
+    ports: ["8000:8000"]
+  dashboard:
+    build: .
+    command: ["streamlit", "run", "src/freshcast/dashboard.py", "--server.address=0.0.0.0"]
+    environment: ["FRESHCAST_API=http://api:8000"]
+    ports: ["8501:8501"]
+    depends_on: [api]

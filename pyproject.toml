@@ -20,6 +20,19 @@ dependencies = [
     "torch>=2.15.0",
 ]
 
+[project.optional-dependencies]
+serve = [
+    "fastapi>=0.166.0",
+    "requests>=2.34.2",
+    "streamlit>=1.68.0",
+    "uvicorn>=0.56.0",
+]
+ops = [
+    "dagster>=1.13.32",
+    "dagster-webserver>=1.13.32",
+    "mlflow>=3.18.1",
+]
+
 [build-system]
 requires = ["uv_build>=0.13.12,<0.14.0"]
 build-backend = "uv_build"

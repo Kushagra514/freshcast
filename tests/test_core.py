@@ -156,3 +156,38 @@ def test_diff_simulator_matches_exact_simulator_when_sharp():
     k = torch.full((50, 1), 1e4, dtype=torch.float64)
     smooth = diff_simulate(torch.tensor(up), torch.tensor(d), econ, k).sum().item()
     assert smooth == pytest.approx(exact, rel=1e-3)
+
+
+def test_markdown_off_matches_simulator_and_on_cuts_waste():
+    from freshcast.markdown import simulate_with_markdown
+
+    rng = np.random.default_rng(5)
+    d = rng.gamma(2, 2, (200, 7))
+    up = d.mean(1, keepdims=True) * 2.0 * np.ones((200, 7))  # overstocked -> waste
+    econ = Economics(shelf_life=2)
+    base = simulate(d, up, econ)
+    off, _ = simulate_with_markdown(d, up, d, np.full(200, -2.0), econ, markdown=False)
+    assert off.profit == pytest.approx(base.profit, rel=1e-9)
+    assert off.wasted == pytest.approx(base.wasted, rel=1e-9)
+    on, info = simulate_with_markdown(d, up, d, np.full(200, -2.0), econ, markdown=True)
+    assert info["markdown_sku_days"] > 0
+    assert on.wasted < off.wasted and on.profit > off.profit
+
+
+def test_psi_zero_for_same_distribution_and_large_for_shift():
+    from freshcast.monitoring import psi
+
+    rng = np.random.default_rng(0)
+    a = rng.normal(size=50_000)
+    assert psi(a, rng.normal(size=50_000)) < 0.01
+    assert psi(a, rng.normal(1.0, size=50_000)) > 0.25
+
+
+def test_blend_weights_recover_best_member():
+    from freshcast.backtest import blend_weights
+
+    rng = np.random.default_rng(1)
+    truth = rng.gamma(2, 1, (500, 7))
+    good, bad = truth + rng.normal(0, 0.1, truth.shape), truth * 2
+    w = blend_weights([bad, good], truth, np.ones_like(truth, bool))
+    assert w[1] > 0.9 and w.sum() == pytest.approx(1)

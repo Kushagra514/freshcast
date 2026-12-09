@@ -63,13 +63,42 @@ def to_matrix(df: pl.DataFrame, values: np.ndarray, n_series: int) -> np.ndarray
     return out
 
 
-def stage(panel: Panel, fit_days: int, rounds: int) -> dict:
-    """Fit recovery + both models on days < fit_days; forecast days fit_days .. fit_days+6."""
+RECOVERY = "lgbm_imputer"  # phase-2 benchmark winner; "profile_scale" is the phase-1 method
+
+
+def recover(panel: Panel, fit_days: int, method: str = RECOVERY):
+    """Recovered daily demand [S, D] using only days < fit_days for fitting."""
     prof = fit_profiles(panel, fit_days)
-    rec = recover_panel(panel, prof)
+    if method == "profile_scale":
+        return prof, recover_panel(panel, prof)
+    if method == "lgbm_imputer":
+        from freshcast.recovery_ml import LGBMImputer, recover_panel_with, split_clean_pool
+
+        cache = Path("data/processed") / f"recovered_{method}_{fit_days}.npy"
+        if cache.exists():
+            log(f"  recovery cache hit: {cache.name}")
+            return prof, np.load(cache)
+        t0 = time.time()
+        pool, _ = split_clean_pool(panel, fit_days, frac_train=1.0)
+        imputer = LGBMImputer().fit(panel, prof, fit_days, pool)
+        log(f"  imputer trained in {time.time() - t0:.0f}s")
+        t0 = time.time()
+        rec = recover_panel_with(imputer, panel, prof)
+        log(f"  imputer applied to all stockouts in {time.time() - t0:.0f}s")
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        np.save(cache, rec)
+        return prof, rec
+    raise ValueError(method)
+
+
+def stage(panel: Panel, fit_days: int, rounds: int, first_origin: int = 55, recovery: str = RECOVERY) -> dict:
+    """Fit recovery + both models on days < fit_days; forecast days fit_days .. fit_days+6."""
+    t0 = time.time()
+    prof, rec = recover(panel, fit_days, recovery)
+    log(f"  recovery ({recovery}) fitted in {time.time() - t0:.0f}s")
     raw = panel.daily_sales
     origin = fit_days - 1
-    train_origs = origins(origin - HORIZON)
+    train_origs = origins(origin - HORIZON, first=first_origin)
     out = {"profiles": prof, "recovered": rec, "origin": origin}
     for name, target in (("raw", raw), ("rec", rec)):
         t0 = time.time()
@@ -154,8 +183,30 @@ def save_artifacts(val: dict, test: dict, cal: dict, sims: dict) -> None:
         pickle.dump(cal, f)
     test["rec"]["model"].booster.save_model(str(ARTIFACTS / "lgbm_rec.txt"))
     test["raw"]["model"].booster.save_model(str(ARTIFACTS / "lgbm_raw.txt"))
-    (ARTIFACTS / "policy.json").write_text(json.dumps({k: {"tuned_alpha": v["tuned_alpha"],
-        "tuned_heuristic_mult": v["tuned_heuristic_mult"]} for k, v in sims.items()}, indent=2))
+    # serving bundle for the API / dashboard: model, its feature list, the recovered target it was
+    # built on, and the decision quantile tuned for a 2-day shelf life
+    np.savez_compressed(ARTIFACTS / "serving_target.npz", target=test["recovered"].astype(np.float32))
+    (ARTIFACTS / "serving.json").write_text(
+        json.dumps(
+            {
+                "model_file": "lgbm_rec.txt",
+                "target_file": "serving_target.npz",
+                "features": test["rec"]["model"].features,
+                "origin": int(test["origin"]),
+                "alpha": sims["shelf_life_2d"]["tuned_alpha"]["rec"],
+            },
+            indent=2,
+        )
+    )
+    (ARTIFACTS / "policy.json").write_text(
+        json.dumps(
+            {
+                k: {"tuned_alpha": v["tuned_alpha"], "tuned_heuristic_mult": v["tuned_heuristic_mult"]}
+                for k, v in sims.items()
+            },
+            indent=2,
+        )
+    )
 
 
 def load_artifacts() -> tuple[dict, dict]:
@@ -255,7 +306,26 @@ def main(rounds: int = 450) -> dict:
     export.write_parquet("data/outputs/eval_week_forecast.parquet")
 
     save_artifacts(val, test, cal, sims)
+    # monitoring report for the eval week (reference = the 4 weeks before it)
+    from freshcast.monitoring import drift_report
+
+    drift = drift_report(panel, slice(td.start - 28, td.start), td, forecast=test["rec"]["pred"])
+    (OUT / "drift.json").write_text(json.dumps(drift, indent=2, default=float))
+    results["monitoring_alerts"] = drift["alerts"]
+
     (OUT / "results.json").write_text(json.dumps(results, indent=2, default=float))
+    from freshcast.tracking import log_run
+
+    log_run(
+        "pipeline",
+        {"rounds": rounds, "recovery": RECOVERY, "drop": DROP, "alphas": ALPHAS, **asdict(Economics())},
+        {
+            k: v
+            for k, v in results.items()
+            if k in ("validation_forecast", "test_forecast", "calibration_test", "simulation")
+        },
+        [OUT / "results.json", OUT / "drift.json"],
+    )
     log("wrote reports/results.json, data/outputs/eval_week_forecast.parquet and data/artifacts/")
     return results
 
