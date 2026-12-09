@@ -1,0 +1,38 @@
+[project]
+name = "freshcast"
+version = "0.1.0"
+description = "Censored-demand forecasting and shelf-life-aware replenishment for quick-commerce dark stores"
+readme = "README.md"
+authors = [
+    { name = "Kushagra Tewari", email = "kushagratewari.eng@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "lightgbm>=4.7.0",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pandas>=3.1.2",
+    "polars>=2.2.0",
+    "pyarrow>=26.0.1",
+    "scikit-learn>=1.9.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.12,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
