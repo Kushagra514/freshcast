@@ -263,13 +263,3 @@ src/freshcast/
   experiments/     capacity, markdown, cost-sensitivity, DFL benchmarks
 tests/             unit tests (metrics, recovery, simulator, conformal, MIP, DFL twin, API)
 ```
-
-## Roadmap
-
-- [x] **Phase 1:** recovery, global LightGBM, conformal quantiles, shelf-life simulator
-- [x] **Phase 2:** learned recovery (LightGBM and masked-MLP imputers) on the same hidden-stockout test
-- [x] **Phase 3:** Chronos-2, N-HiTS, ensemble, MinT reconciliation, rolling multi-week backtest
-- [x] **Phase 4:** capacity-constrained ordering MIP; markdowns for near-expiry stock
-- [x] **Phase 5:** decision-focused learning; cost-sensitivity analysis
-- [x] **Phase 6:** Dagster schedule, MLflow, FastAPI what-if endpoint, drift monitoring, planner dashboard, Docker
-- [ ] Probabilistic DFL (train the quantile, not a level adjustment); multi-echelon (warehouse → store)
