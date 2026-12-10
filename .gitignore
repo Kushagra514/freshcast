@@ -18,3 +18,4 @@ rest_run.log
 sens_run.log
 data/artifacts/
 resume_rest.sh
+rerun_decisions.sh

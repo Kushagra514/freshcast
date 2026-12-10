@@ -35,7 +35,7 @@ def smooth_min(a: torch.Tensor, b: torch.Tensor, k: torch.Tensor) -> torch.Tenso
 
 
 def diff_simulate(order_up_to: torch.Tensor, demand: torch.Tensor, econ: Economics, k: torch.Tensor) -> torch.Tensor:
-    """Differentiable twin of simulate.simulate. Returns profit per row [N] (end stock valued at cost)."""
+    """Differentiable twin of simulate.simulate. Profit per row [N]; end stock credited as in terminal_value."""
     N, T = demand.shape
     L = econ.shelf_life
     k = k.reshape(-1)  # one sharpness per row; a [N, 1] tensor would broadcast to [N, N]
@@ -56,7 +56,7 @@ def diff_simulate(order_up_to: torch.Tensor, demand: torch.Tensor, econ: Economi
             sold = sold + take
         profit = profit + econ.price * sold - econ.unit_cost * q - econ.goodwill * need
         inv = inv[1:] + [torch.zeros(N, dtype=demand.dtype)]  # inv[0] (expired) dropped = waste
-    return profit + econ.unit_cost * sum(inv)
+    return profit + econ.unit_cost * torch.clamp(smooth_min(sum(inv), demand[:, -1], k), min=0)
 
 
 class OrderNet(nn.Module):

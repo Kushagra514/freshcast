@@ -191,3 +191,33 @@ def test_blend_weights_recover_best_member():
     good, bad = truth + rng.normal(0, 0.1, truth.shape), truth * 2
     w = blend_weights([bad, good], truth, np.ones_like(truth, bool))
     assert w[1] > 0.9 and w.sum() == pytest.approx(1)
+
+
+def test_end_of_window_overstock_is_not_refunded():
+    """Dumping orders into the last day must not raise profit (the loophole an earlier DFL run used)."""
+    import numpy as np
+
+    from freshcast.simulate import Economics, simulate
+
+    econ = Economics()
+    demand = np.full((3, 7), 10.0)
+    base = np.full((3, 7), 10.0)
+    dumped = base.copy()
+    dumped[:, -1] = 60.0
+    assert simulate(demand, dumped, econ).profit < simulate(demand, base, econ).profit
+
+
+def test_diff_simulate_matches_simulate_terminal_value():
+    import numpy as np
+    import torch
+
+    from freshcast.dfl import diff_simulate
+    from freshcast.simulate import Economics, simulate
+
+    econ = Economics()
+    rng = np.random.default_rng(0)
+    demand = rng.uniform(5, 15, (4, 7))
+    levels = demand * 1.3
+    hard = simulate(demand, levels, econ).profit
+    soft = diff_simulate(torch.tensor(levels), torch.tensor(demand), econ, torch.full((4,), 200.0)).sum().item()
+    assert abs(hard - soft) / abs(hard) < 0.02

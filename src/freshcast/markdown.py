@@ -22,7 +22,7 @@ from __future__ import annotations
 import numpy as np
 
 from freshcast.data import OPEN_HOURS, Panel
-from freshcast.simulate import Economics, SimResult
+from freshcast.simulate import Economics, SimResult, terminal_value
 
 RATIOS = np.array([1.0, 0.9, 0.8, 0.7, 0.6, 0.5])
 
@@ -106,7 +106,12 @@ def simulate_with_markdown(
         tot["md_units"] += sold_old[r < 1].sum()
         tot["md_rows"] += int((r < 1).sum())
         inv = np.concatenate([inv[:, 1:], np.zeros((S, 1))], axis=1)
-    profit = tot["revenue"] - econ.unit_cost * tot["ordered"] - econ.goodwill * tot["lost"] + econ.unit_cost * inv.sum()
+    profit = (
+        tot["revenue"]
+        - econ.unit_cost * tot["ordered"]
+        - econ.goodwill * tot["lost"]
+        + terminal_value(inv.sum(1), demand[:, -1], econ)
+    )
     res = SimResult(
         demand=float(tot["sold"] + tot["lost"]),  # includes markdown-induced extra demand
         sold=float(tot["sold"]),

@@ -15,6 +15,17 @@ from dataclasses import asdict, dataclass
 import numpy as np
 
 
+def terminal_value(end_stock: np.ndarray, last_day_demand: np.ndarray, econ: Economics) -> float:
+    """Value of stock left when the evaluation window closes.
+
+    Refunding all of it at cost lets a policy dump orders into the last days for free (an earlier
+    DFL result exploited exactly this). With a short shelf life only about one day of demand can
+    still sell, so stock is credited at cost up to the last day's demand per SKU; the rest is
+    treated as written off.
+    """
+    return float(econ.unit_cost * np.minimum(end_stock, np.asarray(last_day_demand, dtype=np.float64)).sum())
+
+
 @dataclass(frozen=True)
 class Economics:
     price: float = 1.0  # revenue per unit (data is in normalised units, so price = 1)
@@ -94,6 +105,6 @@ def simulate(demand: np.ndarray, order_up_to: np.ndarray, econ: Economics = Econ
         econ.price * tot["sold"]
         - econ.unit_cost * tot["ordered"]
         - econ.goodwill * tot["lost"]
-        + econ.unit_cost * end_inv
+        + terminal_value(inv.sum(1), demand[:, -1], econ)
     )
     return SimResult(demand=float(demand.sum()), end_inventory=float(end_inv), profit=float(profit), **tot)
