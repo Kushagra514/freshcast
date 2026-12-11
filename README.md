@@ -15,6 +15,8 @@ life and capacity. Every choice is scored in money, not just forecast error.
 
 ![Stockouts climb all evening](reports/fig_hourly_stockouts.png)
 
+**Live demo:** [replenishment planner](https://freshcast-planner.garaj-car-care.workers.dev): forecasts for all 50,000 series and a what-if grid for the 200 busiest, exported from the served model ([how](deploy/cloudflare/README.md)).
+
 ## Data
 
 [FreshRetailNet-50K](https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K) (Dingdong, CC BY 4.0,

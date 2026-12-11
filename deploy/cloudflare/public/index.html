@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FreshCast · replenishment planner</title>
+<style>
+:root{--bg:#0f1419;--panel:#161d24;--line:#26313b;--ink:#e6edf3;--mute:#8b98a5;--p50:#4ea1ff;--band:#4ea1ff33;--out:#f2a33a;--up:#3fb950;--down:#f85149}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;gap:16px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:18px;margin:0}h2{font-size:15px;margin:22px 0 8px}.mute{color:var(--mute)}
+main{max-width:1100px;margin:0 auto;padding:16px 24px 48px}
+.note{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;color:var(--mute);font-size:13px}
+.tabs{display:flex;gap:4px;margin:16px 0}.tabs button{background:none;border:1px solid var(--line);color:var(--mute);padding:6px 14px;border-radius:6px;cursor:pointer}
+.tabs button.on{color:var(--ink);border-color:var(--p50)}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute)}
+input,select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:500}.legend{display:flex;gap:16px;font-size:12px;color:var(--mute);margin-top:6px}.sw{display:inline-block;width:12px;height:3px;vertical-align:middle;margin-right:5px}
+.metric{font-size:26px;font-weight:600}.pos{color:var(--up)}.neg{color:var(--down)}
+.alert{padding:8px 12px;border-radius:6px;margin:6px 0;background:#3a2a10;color:#f2c97a}.ok{background:#12301c;color:#7ee2a0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chips button{background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:2px 10px;cursor:pointer;font-size:12px}
+svg text{fill:var(--mute);font-size:11px}
+</style>
+</head>
+<body>
+<header><h1>FreshCast · replenishment planner</h1><span class="mute" id="sub"></span></header>
+<main>
+<div class="note">Static demo: every number below was produced by the served FreshCast model (LightGBM + conformal
+quantile calibration) through the API's own scoring code, exported once to JSON. Nothing runs at view time.
+Data: <a href="https://huggingface.co/datasets/Dingdong-Inc/FreshRetailNet-50K" style="color:var(--p50)">FreshRetailNet-50K</a> (Dingdong, CC BY 4.0).
+Code: <a href="https://github.com/Kushagra514/freshcast" style="color:var(--p50)">github.com/Kushagra514/freshcast</a>.</div>
+<div class="tabs"><button id="t-sku" class="on">SKU plan &amp; what-if</button><button id="t-drift">Monitoring</button></div>
+
+<section id="p-sku">
+  <div class="row">
+    <label>store_id<input id="store" type="number" min="0" value="0" style="width:110px"></label>
+    <label>product_id<select id="product" style="min-width:140px"></select></label>
+    <span class="mute" id="storeinfo"></span>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">Next 7 days</h2>
+    <svg id="chart" viewBox="0 0 720 240" width="100%" role="img" aria-label="forecast chart"></svg>
+    <div class="legend"><span><i class="sw" style="background:var(--band);height:10px"></i>p10–p90</span><span><i class="sw" style="background:var(--p50)"></i>p50 demand</span><span><i class="sw" style="background:var(--out)"></i>order-up-to (α = <span id="alpha"></span>)</span></div>
+    <table id="tbl" style="margin-top:10px"></table>
+  </div>
+  <div class="card">
+    <h2 style="margin-top:0">What if…</h2>
+    <div id="wi-none" class="mute">What-if scenarios were precomputed for the 200 busiest series. Pick one:
+      <div class="chips" id="wi-chips"></div></div>
+    <div id="wi" hidden>
+      <div class="row">
+        <label>price ratio (1 = full price)<select id="w-disc"></select></label>
+        <label>rain (mm)<select id="w-rain"></select></label>
+        <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="w-hol">holiday</label>
+        <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="w-promo">promotion</label>
+      </div>
+      <p class="mute" style="font-size:12px">Applied to all 7 days, replacing the planned price, weather and calendar inputs (as POST /whatif does).</p>
+      <div>demand change <span class="metric" id="w-chg"></span></div>
+      <table id="w-tbl" style="margin-top:10px"></table>
+    </div>
+  </div>
+</section>
+
+<section id="p-drift" hidden>
+  <div id="alerts"></div>
+  <div class="card"><h2 style="margin-top:0">Input drift (PSI vs previous 4 weeks)</h2><table id="psi"></table></div>
+  <div class="card" id="biascard" hidden><h2 style="margin-top:0">Forecast bias by city (fully-stocked days)</h2><table id="bias"></table></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const get=p=>fetch('data/'+p).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+const f2=x=>Number(x).toFixed(2);
+let META,STORE,WIKEY=new Set();
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function table(t,head,rows){t.replaceChildren();const tr=el('tr');head.forEach(h=>tr.append(el('th',h)));t.append(tr);
+  rows.forEach(r=>{const tr=el('tr');r.forEach((c,i)=>{const td=el('td',c==null?'':String(c));if(typeof c==='object'&&c&&c.cls){td.textContent=c.t;td.className=c.cls}tr.append(td)});t.append(tr)})}
+
+function chart(fc){
+  const svg=$('chart'),W=720,H=240,L=44,R=12,T=10,B=26,n=7;
+  const hi=Math.max(...fc.p90,...fc.order_up_to,0.1)*1.08;
+  const x=i=>L+i*(W-L-R)/(n-1),y=v=>T+(H-T-B)*(1-v/hi);
+  const ns='http://www.w3.org/2000/svg',mk=(t,a)=>{const e=document.createElementNS(ns,t);for(const k in a)e.setAttribute(k,a[k]);return e};
+  svg.replaceChildren();
+  for(let k=0;k<=4;k++){const v=hi*k/4;svg.append(mk('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'#26313b'}));const t=mk('text',{x:L-6,y:y(v)+4,'text-anchor':'end'});t.textContent=v.toFixed(v<10?1:0);svg.append(t)}
+  META.dates.forEach((d,i)=>{const t=mk('text',{x:x(i),y:H-8,'text-anchor':'middle'});t.textContent=d.slice(5);svg.append(t)});
+  const band=fc.p90.map((v,i)=>`${x(i)},${y(v)}`).concat(fc.p10.map((v,i)=>`${x(i)},${y(v)}`).reverse()).join(' ');
+  svg.append(mk('polygon',{points:band,fill:'#4ea1ff33'}));
+  const line=(a,c,dash)=>svg.append(mk('polyline',{points:a.map((v,i)=>`${x(i)},${y(v)}`).join(' '),fill:'none',stroke:c,'stroke-width':2,'stroke-dasharray':dash||''}));
+  line(fc.p50,'#4ea1ff');line(fc.order_up_to,'#f2a33a','5 4');
+}
+
+async function loadStore(){
+  const s=Math.max(0,parseInt($('store').value)||0);
+  try{STORE=await get(`stores/${s}.json`)}catch(e){$('storeinfo').textContent='No store with that id (0–'+(META.stores.length-1)+')';$('product').replaceChildren();return}
+  const ps=Object.keys(STORE.products).map(Number).sort((a,b)=>a-b);
+  $('product').replaceChildren(...ps.map(p=>{const o=el('option',(WIKEY.has(`${s}_${p}`)?'★ ':'')+p);o.value=p;return o}));
+  $('storeinfo').textContent=`city ${STORE.city_id} · ${ps.length} products${ps.some(p=>WIKEY.has(`${s}_${p}`))?' · ★ = what-if available':''}`;
+  showProduct();
+}
+async function showProduct(){
+  const s=parseInt($('store').value),p=$('product').value;if(p==='')return;
+  const fc=STORE.products[p];chart(fc);
+  table($('tbl'),['date','p10','p50','p90','order-up-to'],META.dates.map((d,i)=>[d,f2(fc.p10[i]),f2(fc.p50[i]),f2(fc.p90[i]),f2(fc.order_up_to[i])]));
+  const key=`${s}_${p}`;
+  if(WIKEY.has(key)){$('wi').hidden=false;$('wi-none').hidden=true;WI={base:fc,grid:await get(`whatif/${key}.json`)};runWI()}
+  else{$('wi').hidden=true;$('wi-none').hidden=false}
+}
+let WI=null;
+function runWI(){
+  const k=[$('w-disc').value,$('w-rain').value,$('w-hol').checked?1:0,$('w-promo').checked?1:0].join('|');
+  const sc=WI.grid[k];if(!sc)return;
+  const c=sc.demand_change_pct;$('w-chg').textContent=(c>=0?'+':'')+(c*100).toFixed(1)+'%';$('w-chg').className='metric '+(c>=0?'pos':'neg');
+  table($('w-tbl'),['date','baseline order-up-to','scenario order-up-to','delta'],META.dates.map((d,i)=>{const dl=sc.order_up_to[i]-WI.base.order_up_to[i];return [d,f2(WI.base.order_up_to[i]),f2(sc.order_up_to[i]),{t:(dl>=0?'+':'')+f2(dl),cls:dl>=0?'pos':'neg'}]}));
+}
+async function drift(){
+  let d;try{d=await get('drift.json')}catch(e){$('alerts').append(el('div','No drift report','alert'));return}
+  const a=$('alerts');a.replaceChildren();(d.alerts&&d.alerts.length?d.alerts:['No alerts']).forEach(t=>a.append(el('div',t,d.alerts&&d.alerts.length?'alert':'alert ok')));
+  const inp=d.inputs||{},cols=[...new Set(Object.values(inp).flatMap(o=>Object.keys(o)))];
+  table($('psi'),['input',...cols],Object.entries(inp).map(([k,o])=>[k,...cols.map(c=>typeof o[c]==='number'?o[c].toFixed(4):o[c])]));
+  if(d.bias_by_segment&&d.bias_by_segment.city_id){$('biascard').hidden=false;
+    table($('bias'),['city','bias'],d.bias_by_segment.city_id.map(r=>[r.seg,typeof r.bias==='number'?r.bias.toFixed(3):r.bias]))}
+}
+(async()=>{
+  META=await get('meta.json');
+  META.whatif_series.forEach(([s,p])=>WIKEY.add(`${s}_${p}`));
+  $('sub').textContent=`${META.series.toLocaleString()} store×SKU series · forecast made after ${META.forecast_origin}`;
+  $('alpha').textContent=META.alpha;
+  $('w-disc').replaceChildren(...META.grid.discount.map(v=>{const o=el('option',v.toFixed(1));o.value=String(v);if(v===1)o.selected=true;return o}));
+  $('w-rain').replaceChildren(...META.grid.rain.map(v=>{const o=el('option',String(v));o.value=String(v);return o}));
+  // keys in the grid were written with Python's str(): 1.0 -> "1.0", 0 -> "0.0" for floats
+  [...$('w-disc').options,...$('w-rain').options].forEach(o=>{if(!o.value.includes('.'))o.value+='.0'});
+  META.whatif_series.slice(0,24).forEach(([s,p])=>{const b=el('button',`store ${s} · product ${p}`);b.onclick=async()=>{$('store').value=s;await loadStore();$('product').value=p;showProduct()};$('wi-chips').append(b)});
+  ['w-disc','w-rain','w-hol','w-promo'].forEach(i=>$(i).onchange=runWI);
+  $('store').onchange=loadStore;$('product').onchange=showProduct;
+  $('t-sku').onclick=()=>{$('p-sku').hidden=false;$('p-drift').hidden=true;$('t-sku').className='on';$('t-drift').className=''};
+  $('t-drift').onclick=()=>{$('p-sku').hidden=true;$('p-drift').hidden=false;$('t-drift').className='on';$('t-sku').className='';drift()};
+  await loadStore();
+})();
+</script>
+</body>
+</html>
